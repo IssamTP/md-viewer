@@ -2,9 +2,9 @@
 
 ![Icona di MD Viewer](packaging/md-viewer.png)
 
-Lettore Markdown di sola lettura in C++23 e Qt Widgets. Apre un documento per finestra e segue il tema del sistema.
+Lettore Markdown di sola lettura in C++23 e Qt Widgets. Apre più documenti in schede e segue il tema del sistema.
 
-[Scarica MD Viewer 0.1.0](https://github.com/IssamTP/md-viewer/releases/tag/v0.1.0) · [Novità e limiti noti](CHANGELOG.md)
+[Scarica MD Viewer 0.2.0](https://github.com/IssamTP/md-viewer/releases/tag/v0.2.0) · [Novità e limiti noti](CHANGELOG.md)
 
 ![Anteprima di MD Viewer su Linux](docs/anteprima.png)
 
@@ -12,9 +12,9 @@ Lettore Markdown di sola lettura in C++23 e Qt Widgets. Apre un documento per fi
 
 [Apri MD Viewer nel browser](https://issamtp.github.io/md-viewer/). La stessa interfaccia Qt Widgets e lo stesso codice C++ sono compilati in WebAssembly. JavaScript serve al caricamento e all’integrazione con il browser tramite Qt ed Emscripten.
 
-Usa **File → Apri** oppure trascina un singolo documento nella finestra. La lettura avviene sul dispositivo. Il browser fornisce il nome del file e non concede accesso automatico alle immagini o ai documenti vicini. **File → Chiudi documento** ripristina la vista iniziale.
+Usa **File → Apri** oppure trascina uno o più documenti nella finestra. La lettura avviene sul dispositivo. Il browser fornisce il nome del file e non concede accesso automatico alle immagini o ai documenti vicini. Due file con lo stesso nome possono quindi occupare schede diverse. Per chiudere una scheda usa la sua × o **File → Chiudi documento**. Ctrl+W è riservato al browser.
 
-Le istruzioni riproducibili per Linux sono in [pages.yml](.github/workflows/pages.yml). Esegui i comandi dei passi di installazione e compilazione dalla radice del progetto, ciascun passo in una nuova shell Bash con CMake, Ninja, Git, curl e Python 3.12 disponibili. Per la prova locale esegui `python3 -m http.server 8000 --bind 127.0.0.1 --directory build-web/site` e apri `http://127.0.0.1:8000/`.
+La selezione multipla usa un’API interna di Qt WebAssembly 6.8.3, da ricontrollare quando si aggiorna Qt. Le istruzioni riproducibili per Linux sono in [pages.yml](.github/workflows/pages.yml). Esegui i comandi dei passi di installazione e compilazione dalla radice del progetto, ciascun passo in una nuova shell Bash con CMake, Ninja, Git, curl e Python 3.12 disponibili. Per la prova locale esegui `python3 -m http.server 8000 --bind 127.0.0.1 --directory build-web/site` e apri `http://127.0.0.1:8000/`.
 
 Il codice originale rimane MIT. La [distribuzione web con Qt statico e launcher Qt](packaging/licenze.html) include la GPLv3 e i sorgenti corrispondenti.
 
@@ -42,7 +42,11 @@ I titoli del documento formano un **indice navigabile** a sinistra. Fai clic su 
 
 In **Visualizzazione → Carattere** oppure con l’icona **Aa** scegli famiglia, dimensione di base e colore. L’anteprima si aggiorna durante la scelta. Conferma con **OK** per applicare le impostazioni fino alla chiusura dell’applicazione o al ricaricamento della pagina. Un titolo di primo livello è grande una volta e mezza il testo di base.
 
-Con **File → Apri** scegli un documento UTF-8. Puoi anche trascinarlo nella finestra o passare il percorso come primo argomento.
+Con **File → Apri** scegli uno o più documenti UTF-8. Puoi anche trascinarli nella finestra. Su desktop puoi passare più percorsi da riga di comando, ad esempio `md-viewer README.md CHANGELOG.md`. Riaprire lo stesso percorso attiva la scheda esistente. Per rileggere il file dal disco, chiudilo e riaprilo.
+
+La barra delle schede compare dal secondo documento. Trascina le schede per riordinarle. Ogni scheda conserva la posizione di lettura e la visibilità dell’indice. Il carattere scelto vale per tutte le schede della finestra. La barra di stato segue il documento attivo.
+
+**File → Chiudi documento** chiude la scheda attiva e dopo l’ultima riporta la finestra allo stato **Pronto**. Su desktop puoi anche usare **Ctrl+W**.
 
 | Indicatore | Significato |
 | --- | --- |

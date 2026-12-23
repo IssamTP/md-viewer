@@ -10,6 +10,8 @@
 #include <QScrollBar>
 #include <QSpinBox>
 #include <QStatusBar>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTextBlock>
 #include <QTextBrowser>
@@ -92,6 +94,7 @@ int main(int argc, char **argv) {
     verifica(formato(1).verticalAlignment() == QTextCharFormat::AlignSuperScript &&
                  formato(6).verticalAlignment() == QTextCharFormat::AlignSubScript,
              "Allineamento verticale");
+    finestra.chiudiDocumento();
     finestra.apriDati("Titoli.md", "# Titolo\n\n## Secondo\n\n**Testo** e *corsivo*");
     const auto originale = formato(0);
     const auto cambia = [&](bool conferma) {
@@ -114,6 +117,7 @@ int main(int argc, char **argv) {
                  formato(15).foreground().color() == stile.colore() &&
                  formato(15).fontFamilies().toStringList().contains("Serif"),
              "Famiglia e colore comuni");
+    finestra.chiudiDocumento();
     finestra.apriDati("Prova.md", "# Titolo\n\nTesto locale");
     verifica(finestra.stato() == Stato::Successo && vista->toPlainText().contains("Testo locale"),
              "Apertura da memoria");
@@ -153,6 +157,7 @@ int main(int argc, char **argv) {
     verifica(indice->isHidden(), "Nascondi indice");
     azioni.last()->trigger();
     verifica(pulsante->isChecked() && indice->isVisible(), "Mostra indice");
+    finestra.chiudiDocumento();
     finestra.apriDati("Prova.md", "Senza titoli");
     verifica(indice->isHidden() && indice->topLevelItemCount() == 0, "Sostituzione documento");
     const auto percorso = dir.filePath("Caffè e tè.md");
@@ -160,6 +165,7 @@ int main(int argc, char **argv) {
         QFile file(percorso);
         verifica(file.open(QIODevice::WriteOnly) && file.write(testo) == testo.size(), "Scrittura");
         file.close();
+        finestra.chiudiDocumento();
         finestra.apri(percorso);
         app.processEvents();
         verifica(finestra.stato() == atteso, nome);
@@ -186,6 +192,44 @@ int main(int argc, char **argv) {
     prova("test\xff", Stato::Avviso, "UTF-8");
     prova(QByteArray("a\0b", 3), Stato::Errore, "Binario");
     prova("", Stato::Successo, "Documento vuoto");
+    finestra.chiudiDocumento();
     finestra.apri(dir.filePath("inesistente.md"));
     verifica(finestra.stato() == Stato::Errore && vista->toPlainText().isEmpty(), "File assente");
+    auto schede = finestra.findChild<QTabWidget *>();
+    auto chiudi = menu.first()->menu()->actions().at(1);
+    chiudi->trigger();
+    verifica(schede && !chiudi->isEnabled() && schede->tabBar()->isHidden(),
+             "Nessuna scheda attiva");
+    prova("# Prima\n\n" + lungo + lungo, Stato::Successo, "Prima scheda");
+    azioni.last()->trigger();
+    app.processEvents();
+    vista->verticalScrollBar()->setValue(120);
+    const auto posizione = vista->verticalScrollBar()->value();
+    finestra.apriDati("Caffè e tè.md", "# Seconda\n\n![foto](assente.png)");
+    app.processEvents();
+    verifica(schede->count() == 2 && schede->tabBar()->isVisible() && schede->currentIndex() == 1 &&
+                 finestra.stato() == Stato::Avviso && azioni.last()->isChecked() &&
+                 schede->currentWidget()->findChild<QTreeWidget *>()->topLevelItem(0)->text(0) ==
+                     "Seconda",
+             "Documenti omonimi indipendenti");
+    schede->tabBar()->moveTab(1, 0);
+    finestra.apri(percorso);
+    app.processEvents();
+    verifica(schede->count() == 2 && schede->currentIndex() == 1 &&
+                 finestra.stato() == Stato::Successo && !azioni.last()->isChecked() &&
+                 posizione > 0 && vista->verticalScrollBar()->value() == posizione &&
+                 finestra.statusBar()->findChildren<QLabel *>().first()->text().endsWith(
+                     QDir::toNativeSeparators(percorso)),
+             "Ritorno alla posizione di lettura dopo il riordino");
+    finestra.apri(dir.filePath("assente.md"));
+    verifica(finestra.stato() == Stato::Errore && schede->count() == 3, "Errore isolato");
+    schede->tabCloseRequested(1);
+    verifica(finestra.stato() == Stato::Errore && schede->count() == 2,
+             "Chiusura scheda in secondo piano");
+    chiudi->trigger();
+    verifica(finestra.stato() == Stato::Avviso && schede->tabBar()->isHidden(),
+             "Ripristino avviso");
+    chiudi->trigger();
+    verifica(finestra.stato() == Stato::Pronto && !chiudi->isEnabled(),
+             "Chiusura ultimo documento");
 }

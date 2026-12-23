@@ -35,9 +35,8 @@ int main(int argc, char **argv) {
     app.finestra().showMaximized();
     return 0;
 #else
-    const auto argomenti = app.arguments();
-    if (argomenti.size() > 1) {
-        app.finestra().apri(argomenti.at(1));
+    for (const auto &nome : app.arguments().mid(1)) {
+        app.finestra().apri(nome);
     }
     app.finestra().show();
     return app.exec();

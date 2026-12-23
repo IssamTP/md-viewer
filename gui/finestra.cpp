@@ -1,6 +1,7 @@
 #include "finestra.hpp"
 #include "aggiornamenti.hpp"
 #include "lingua.hpp"
+#include "scheda.hpp"
 #include <QAction>
 #include <QDesktopServices>
 #include <QDir>
@@ -15,8 +16,15 @@
 #include <QPainter>
 #include <QPointer>
 #include <QPushButton>
-#include <QScrollBar>
-#include <QSplitter>
+#include <QSignalBlocker>
+#include <QTabBar>
+#include <QTabWidget>
+#include <algorithm>
+#ifdef Q_OS_WASM
+#include <QtGui/private/qwasmlocalfileaccess_p.h>
+#include <limits>
+#include <memory>
+#endif
 #include <QStatusBar>
 #include <QStringConverter>
 #include <QStyle>
@@ -25,8 +33,6 @@
 #include <QTextTable>
 #include <QTimer>
 #include <QToolBar>
-#include <QTreeWidget>
-#include <array>
 
 namespace {
 const QString filtro = "Markdown (*.md *.markdown *.mdown *.mkd *.MD)";
@@ -109,16 +115,25 @@ class Documento final : public QTextDocument {
     }
 };
 
-QString trascinato(const QMimeData *dati) {
-    const auto urls = dati->urls();
-    if (urls.size() != 1 || !urls.first().isLocalFile()) {
-        return {};
+QStringList trascinati(const QMimeData *dati) {
+    QStringList file;
+    for (const auto &url : dati->urls()) {
+        if (!url.isLocalFile()) {
+            return {};
+        }
+        const auto percorso = url.toLocalFile();
+#ifdef Q_OS_WASM
+        if (QFileInfo(percorso).absolutePath() != "/qt/tmp") {
+            return {};
+        }
+#endif
+        file.append(percorso);
     }
-    return urls.first().toLocalFile();
+    return file;
 }
 } // namespace
 
-Finestra::Finestra() : m_vista(new QTextBrowser), m_percorso(new Percorso), m_icona(new QLabel) {
+Finestra::Finestra() : m_schede(new QTabWidget), m_percorso(new Percorso), m_icona(new QLabel) {
 #ifdef Q_OS_WASM
     setWindowFlag(Qt::FramelessWindowHint);
 #else
@@ -133,41 +148,27 @@ Finestra::Finestra() : m_vista(new QTextBrowser), m_percorso(new Percorso), m_ic
     m_azioneIndice->setToolTip(
         traduci("Mostra o nascondi l’indice (F9)", "Show or hide contents (F9)"));
     auto file = menuBar()->addMenu("&File");
-    auto apriFile = file->addAction(traduci("&Apri", "&Open"), QKeySequence::Open, this, [this] {
-#ifdef Q_OS_WASM
-        QFileDialog::getOpenFileContent(filtro,
-                                        [this](const QString &nome, const QByteArray &dati) {
-                                            if (!nome.isEmpty()) {
-                                                apriDati(QFileInfo(nome).fileName(), dati);
-                                            }
-                                        });
-#else
-        const auto nome =
-            QFileDialog::getOpenFileName(this, traduci("Apri Markdown", "Open Markdown file"), {}, filtro + traduci(";;Tutti i file (*)", ";;All files (*)"));
-        if (!nome.isEmpty()) {
-            apri(nome);
-        }
-#endif
-    });
+    auto apriFile =
+        file->addAction(traduci("&Apri", "&Open"), QKeySequence::Open, this, &Finestra::scegliFile);
+    m_chiudi = file->addAction(traduci("&Chiudi documento", "&Close document"), this,
+                               &Finestra::chiudiDocumento);
+#ifndef Q_OS_WASM
+    m_chiudi->setShortcut(QKeySequence::Close);
     file->addSeparator();
-#ifdef Q_OS_WASM
-    file->addAction(traduci("&Chiudi documento", "&Close document"), this,
-                    &Finestra::chiudiDocumento);
-#else
     file->addAction(traduci("&Esci", "E&xit"), QKeySequence::Quit, this, &QWidget::close);
 #endif
     auto visualizzazione = menuBar()->addMenu(traduci("&Visualizzazione", "&View"));
     visualizzazione->addAction(m_azioneIndice);
     visualizzazione->addSeparator();
     auto carattere = visualizzazione->addAction(traduci("&Carattere...", "&Font..."), this, [this] {
-        const auto iniziale = m_carattere.value_or(
-            Carattere(m_vista->font(), m_vista->palette().color(QPalette::Text)));
+        auto vista = corrente()->vista();
+        const auto iniziale =
+            m_carattere.value_or(Carattere(vista->font(), vista->palette().color(QPalette::Text)));
         Carattere::scegli(this, iniziale, [this](const Carattere &scelta) {
             m_carattere = scelta;
-            m_carattere->applica(*m_vista->document());
-            auto tavolozza = m_vista->palette();
-            tavolozza.setColor(QPalette::Text, m_carattere->colore());
-            m_vista->setPalette(tavolozza);
+            for (int i = 0; i < m_schede->count(); ++i) {
+                scheda(i)->applica(scelta);
+            }
         });
     });
     auto barra = addToolBar(traduci("Strumenti", "Tools"));
@@ -214,29 +215,24 @@ Finestra::Finestra() : m_vista(new QTextBrowser), m_percorso(new Percorso), m_ic
     });
     aiuto->addAction(traduci("Verifica presenza aggiornamenti", "Check for updates"), this,
                      &Finestra::verificaAggiornamenti);
-    preparaIndice();
-    m_vista->setAcceptDrops(false);
-    m_vista->setOpenLinks(false);
-    m_vista->setFrameShape(QFrame::NoFrame);
-    connect(m_vista, &QTextBrowser::anchorClicked, this, [this](const QUrl &link) {
-        const auto url = m_vista->document()->baseUrl().resolved(link);
-        if (link.toString().startsWith('#')) {
-            m_vista->scrollToAnchor(link.fragment());
-        } else if (url.scheme() == "https" || url.scheme() == "http") {
-            QDesktopServices::openUrl(url);
-#ifndef Q_OS_WASM
-        } else if (url.isLocalFile() &&
-                   QDir::match({"*.md", "*.markdown", "*.mdown", "*.mkd"}, url.fileName())) {
-            apri(url.toLocalFile());
-#endif
-        }
+    setCentralWidget(m_schede);
+    m_schede->setDocumentMode(true);
+    m_schede->setMovable(true);
+    m_schede->setTabsClosable(true);
+    m_schede->setTabBarAutoHide(true);
+    m_schede->setElideMode(Qt::ElideMiddle);
+    m_schede->tabBar()->setExpanding(false);
+    connect(m_azioneIndice, &QAction::toggled, this, [this](bool visibile) {
+        corrente()->mostraIndice(visibile);
     });
+    connect(m_schede, &QTabWidget::tabCloseRequested, this, &Finestra::chiudiScheda);
+    connect(m_schede, &QTabWidget::currentChanged, this, &Finestra::aggiornaFinestra);
     statusBar()->setSizeGripEnabled(false);
     m_percorso->setTextFormat(Qt::PlainText);
     m_percorso->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     statusBar()->addWidget(m_percorso, 1);
     statusBar()->addPermanentWidget(m_icona);
-    aggiorna(Stato::Pronto, {}, {});
+    nuovaScheda();
 }
 
 void Finestra::verificaAggiornamenti() {
@@ -289,70 +285,94 @@ void Finestra::verificaAggiornamenti() {
     });
 }
 
-void Finestra::preparaIndice() {
-    auto divisore = new QSplitter(Qt::Horizontal);
-    setCentralWidget(divisore);
-    m_indice = new QTreeWidget;
-    m_indice->setHeaderHidden(true);
-    m_indice->setFrameShape(QFrame::NoFrame);
-    m_indice->setIndentation(16);
-    m_indice->setUniformRowHeights(true);
-    m_indice->setStyleSheet("QTreeView::item { padding: 5px 2px; }");
-    m_indice->setAccessibleName(traduci("Indice", "Contents"));
-    m_indice->setAcceptDrops(false);
-    divisore->addWidget(m_indice);
-    divisore->addWidget(m_vista);
-    divisore->setChildrenCollapsible(false);
-    divisore->setStretchFactor(1, 1);
-    divisore->setSizes({220, 640});
-    connect(m_azioneIndice, &QAction::toggled, m_indice, [this](bool visibile) {
-        m_indice->setVisible(visibile && m_indice->topLevelItemCount() > 0);
-    });
-    const auto vai = [this](QTreeWidgetItem *voce) {
-        QTextCursor cursore(m_vista->document());
-        cursore.setPosition(voce->data(0, Qt::UserRole).toInt());
-        m_vista->setTextCursor(cursore);
-        auto barra = m_vista->verticalScrollBar();
-        barra->setValue(barra->value() + m_vista->cursorRect(cursore).top() - 12);
-    };
-    connect(m_indice, &QTreeWidget::itemClicked, this, vai);
-    connect(m_indice, &QTreeWidget::itemActivated, this, vai);
-    aggiornaIndice();
+void Finestra::scegliFile() {
+#ifdef Q_OS_WASM
+    // Il selettore pubblico Qt 6.8 consente un solo file. L'adattatore WebAssembly
+    // legge in sequenza i documenti scelti senza trasferirli a un server.
+    using namespace QWasmLocalFileAccess;
+    auto file = std::make_shared<std::pair<QString, QByteArray>>();
+    openFiles(
+        filtro.toStdString(), FileSelectMode::MultipleFiles,
+        [](int) {
+        },
+        [file](uint64_t dimensione, const std::string &nome) -> char * {
+            file->first = QFileInfo(QString::fromStdString(nome)).fileName();
+            if (dimensione > std::numeric_limits<qsizetype>::max()) {
+                return nullptr;
+            }
+            file->second.resize(static_cast<qsizetype>(dimensione));
+            return file->second.data();
+        },
+        [file, finestra = QPointer<Finestra>(this)] {
+            if (finestra) {
+                finestra->apriDati(file->first, file->second);
+            }
+            file->second.clear();
+        });
+#else
+    const auto nomi =
+        QFileDialog::getOpenFileNames(this, traduci("Apri Markdown", "Open Markdown files"), {},
+                                      filtro + traduci(";;Tutti i file (*)", ";;All files (*)"));
+    for (const auto &nome : nomi) {
+        apri(nome);
+    }
+#endif
 }
 
-void Finestra::aggiornaIndice() {
-    m_indice->clear();
-    // Ogni titolo dipende dal titolo precedente di livello superiore più vicino.
-    std::array<QTreeWidgetItem *, 7> livelli{};
-    livelli[0] = m_indice->invisibleRootItem();
-    int ultimo = 0;
-    for (auto blocco = m_vista->document()->begin(); blocco.isValid(); blocco = blocco.next()) {
-        const int livello = blocco.blockFormat().headingLevel();
-        if (livello < 1 || livello > 6) {
-            continue;
-        }
-        const auto titolo = blocco.text().simplified();
-        if (titolo.isEmpty()) {
-            continue;
-        }
-        while (ultimo >= livello || !livelli[ultimo]) {
-            livelli[ultimo] = nullptr;
-            --ultimo;
-        }
-        auto voce = new QTreeWidgetItem(livelli[ultimo], {titolo});
-        voce->setData(0, Qt::UserRole, blocco.position());
-        voce->setToolTip(0, Qt::convertFromPlainText(titolo));
-        livelli[livello] = voce;
-        ultimo = livello;
+Scheda *Finestra::scheda(int posizione) const {
+    return static_cast<Scheda *>(m_schede->widget(posizione));
+}
+
+Scheda *Finestra::corrente() const {
+    return scheda(m_schede->currentIndex());
+}
+
+void Finestra::nuovaScheda() {
+    auto pagina = new Scheda;
+    auto vista = pagina->vista();
+    if (m_carattere) {
+        pagina->applica(*m_carattere);
     }
-    const bool presente = m_indice->topLevelItemCount() > 0;
-    m_indice->expandAll();
-    m_azioneIndice->setEnabled(presente);
-    m_indice->setVisible(presente && m_azioneIndice->isChecked());
+    connect(vista, &QTextBrowser::anchorClicked, this, [this, vista](const QUrl &link) {
+        const auto url = vista->document()->baseUrl().resolved(link);
+        if (link.toString().startsWith('#')) {
+            vista->scrollToAnchor(link.fragment());
+        } else if (url.scheme() == "https" || url.scheme() == "http") {
+            QDesktopServices::openUrl(url);
+#ifndef Q_OS_WASM
+        } else if (url.isLocalFile() &&
+                   QDir::match({"*.md", "*.markdown", "*.mdown", "*.mkd"}, url.fileName())) {
+            apri(url.toLocalFile());
+#endif
+        }
+    });
+    m_schede->addTab(pagina, {});
+    m_schede->setCurrentWidget(pagina);
 }
 
 void Finestra::aggiorna(Stato stato, const QString &percorso, const QString &motivo) {
+    corrente()->impostaStato(stato, percorso, motivo);
+    const int i = m_schede->currentIndex();
+    m_schede->setTabText(i, QFileInfo(percorso).fileName().replace("&", "&&"));
+    m_schede->setTabToolTip(i, Qt::convertFromPlainText(QDir::toNativeSeparators(percorso)));
+    aggiornaFinestra();
+}
+
+void Finestra::aggiornaFinestra() {
+    auto pagina = corrente();
+    if (!pagina) {
+        return;
+    }
+    const auto stato = pagina->stato();
+    const auto percorso = pagina->percorso();
+    const auto motivo = pagina->motivo();
     m_stato = stato;
+    m_chiudi->setEnabled(stato != Stato::Pronto);
+    const QSignalBlocker blocco(m_azioneIndice);
+    m_azioneIndice->setEnabled(pagina->haTitoli());
+    m_azioneIndice->setChecked(pagina->mostraIndice());
+    setWindowTitle(percorso.isEmpty() ? "MD Viewer"
+                                      : QFileInfo(percorso).fileName() + " — MD Viewer");
     const auto nome = QDir::toNativeSeparators(percorso);
     m_percorso->setText(stato == Stato::Pronto ? traduci("Pronto", "Ready") : "File: " + nome);
     m_percorso->setToolTip(nome.toHtmlEscaped());
@@ -364,29 +384,58 @@ void Finestra::aggiorna(Stato stato, const QString &percorso, const QString &mot
     }
 }
 
+void Finestra::chiudiScheda(int posizione) {
+    auto pagina = scheda(posizione);
+    if (!pagina) {
+        return;
+    }
+    if (m_schede->count() == 1) {
+        auto vista = pagina->vista();
+        QPointer<QTextDocument> precedente = vista->document();
+        vista->setDocument(new Documento(vista));
+        delete precedente.data();
+        pagina->aggiornaIndice();
+        pagina->mostraIndice(true);
+        aggiorna(Stato::Pronto, {}, {});
+        return;
+    }
+    m_schede->removeTab(posizione);
+    pagina->deleteLater();
+}
+
 void Finestra::chiudiDocumento() {
-    m_vista->clear();
-    aggiornaIndice();
-    setWindowTitle("MD Viewer");
-    aggiorna(Stato::Pronto, {}, {});
+    chiudiScheda(m_schede->currentIndex());
+}
+
+void Finestra::errore(const QString &percorso, const QString &motivo) {
+    if (m_stato != Stato::Pronto) {
+        nuovaScheda();
+    }
+    aggiorna(Stato::Errore, percorso, motivo);
 }
 
 void Finestra::apri(const QString &percorso) {
     const QFileInfo info(percorso);
+#ifndef Q_OS_WASM
+    for (int i = 0; i < m_schede->count(); ++i) {
+        const auto pagina = scheda(i);
+        if (pagina->stato() != Stato::Pronto && pagina->stato() != Stato::Errore &&
+            pagina->percorso() == info.absoluteFilePath()) {
+            m_schede->setCurrentIndex(i);
+            return;
+        }
+    }
+#endif
     QFile file(info.absoluteFilePath());
-    auto errore = [&](const QString &motivo) {
-        chiudiDocumento();
-        aggiorna(Stato::Errore, file.fileName(), motivo);
-    };
     if (!info.isFile() || !file.open(QIODevice::ReadOnly)) {
-        errore(info.isFile() ? file.errorString()
-                             : traduci("File inesistente o percorso non valido.",
-                                       "File not found or invalid path."));
+        errore(file.fileName(), info.isFile() ? file.errorString()
+                                              : traduci("File inesistente o percorso non valido.",
+                                                        "File not found or invalid path."));
         return;
     }
     const auto dati = file.readAll();
     if (file.error() != QFileDevice::NoError) {
-        errore(file.errorString());
+        errore(file.fileName(), file.errorString());
         return;
     }
 #ifdef Q_OS_WASM
@@ -401,13 +450,15 @@ void Finestra::apriDati(const QString &nome, const QByteArray &dati) {
     QStringDecoder decodifica(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
     const QString testo = decodifica(dati);
     if (testo.contains(QChar::Null)) {
-        chiudiDocumento();
-        aggiorna(Stato::Errore, nome,
-                 traduci("Il file contiene dati binari o usa una codifica non supportata.",
-                         "The file contains binary data or uses an unsupported encoding."));
+        errore(nome, traduci("Il file contiene dati binari o usa una codifica non supportata.",
+                             "The file contains binary data or uses an unsupported encoding."));
         return;
     }
-    auto documento = new Documento(m_vista);
+    if (m_stato != Stato::Pronto) {
+        nuovaScheda();
+    }
+    auto vista = corrente()->vista();
+    auto documento = new Documento(vista);
     documento->setUndoRedoEnabled(false);
 #ifndef Q_OS_WASM
     documento->setBaseUrl(QUrl::fromLocalFile(info.absolutePath() + "/"));
@@ -451,12 +502,11 @@ void Finestra::apriDati(const QString &nome, const QByteArray &dati) {
         problemi.prepend(traduci("Alcuni caratteri non sono validi in UTF-8.",
                                  "Some characters are not valid UTF-8."));
     }
-    QPointer<QTextDocument> precedente = m_vista->document();
-    m_vista->setDocument(documento);
+    QPointer<QTextDocument> precedente = vista->document();
+    vista->setDocument(documento);
     delete precedente.data();
-    aggiornaIndice();
-    m_vista->moveCursor(QTextCursor::Start);
-    setWindowTitle(info.fileName() + " — MD Viewer");
+    corrente()->aggiornaIndice();
+    vista->moveCursor(QTextCursor::Start);
     if (problemi.isEmpty()) {
         aggiorna(
             Stato::Successo, nome,
@@ -470,26 +520,26 @@ void Finestra::dragEnterEvent(QDragEnterEvent *evento) {
 #ifdef Q_OS_WASM
     // Qt annuncia i file locali come URL blob prima del rilascio.
     const auto urls = evento->mimeData()->urls();
-    if (urls.size() == 1 && urls.constFirst().scheme() == "blob") {
+    if (!urls.isEmpty() && std::all_of(urls.begin(), urls.end(), [](const QUrl &url) {
+            return url.scheme() == "blob";
+        })) {
 #else
-    if (!trascinato(evento->mimeData()).isEmpty()) {
+    if (!trascinati(evento->mimeData()).isEmpty()) {
 #endif
         evento->acceptProposedAction();
     }
 }
 
 void Finestra::dropEvent(QDropEvent *evento) {
-    const auto nome = trascinato(evento->mimeData());
-    if (!nome.isEmpty()) {
-#ifdef Q_OS_WASM
-        if (QFileInfo(nome).absolutePath() != "/qt/tmp") {
-            return;
-        }
-#endif
+    const auto file = trascinati(evento->mimeData());
+    if (file.isEmpty()) {
+        return;
+    }
+    for (const auto &nome : file) {
         apri(nome);
 #ifdef Q_OS_WASM
         QFile::remove(nome);
 #endif
-        evento->acceptProposedAction();
     }
+    evento->acceptProposedAction();
 }
