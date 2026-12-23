@@ -1,11 +1,12 @@
 #include "finestra.hpp"
 #include "aggiornamenti.hpp"
+#include "lingua.hpp"
+#include <QAction>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QFileDialog>
 #include <QLabel>
-#include <QLocale>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
@@ -18,22 +19,17 @@
 #include <QSplitter>
 #include <QStatusBar>
 #include <QStringConverter>
+#include <QStyle>
 #include <QTextBlock>
 #include <QTextBrowser>
 #include <QTextTable>
 #include <QTimer>
-#include <QToolButton>
+#include <QToolBar>
 #include <QTreeWidget>
 #include <array>
 
 namespace {
 const QString filtro = "Markdown (*.md *.markdown *.mdown *.mkd *.MD)";
-
-/// Segue la lingua dell'interfaccia, indipendentemente dal formato regionale.
-QString traduci(const char *italiano, const char *inglese) {
-    const auto lingua = QLocale().uiLanguages().value(0);
-    return QString::fromUtf8(QLocale(lingua).language() == QLocale::Italian ? italiano : inglese);
-}
 
 class Percorso final : public QLabel {
   protected:
@@ -130,8 +126,14 @@ Finestra::Finestra() : m_vista(new QTextBrowser), m_percorso(new Percorso), m_ic
 #endif
     setWindowTitle("MD Viewer");
     setAcceptDrops(true);
+    m_azioneIndice = new QAction(traduci("&Indice", "&Contents"), this);
+    m_azioneIndice->setCheckable(true);
+    m_azioneIndice->setChecked(true);
+    m_azioneIndice->setShortcut(QKeySequence(Qt::Key_F9));
+    m_azioneIndice->setToolTip(
+        traduci("Mostra o nascondi l’indice (F9)", "Show or hide contents (F9)"));
     auto file = menuBar()->addMenu("&File");
-    file->addAction(traduci("&Apri", "&Open"), QKeySequence::Open, this, [this] {
+    auto apriFile = file->addAction(traduci("&Apri", "&Open"), QKeySequence::Open, this, [this] {
 #ifdef Q_OS_WASM
         QFileDialog::getOpenFileContent(filtro,
                                         [this](const QString &nome, const QByteArray &dati) {
@@ -154,6 +156,58 @@ Finestra::Finestra() : m_vista(new QTextBrowser), m_percorso(new Percorso), m_ic
 #else
     file->addAction(traduci("&Esci", "E&xit"), QKeySequence::Quit, this, &QWidget::close);
 #endif
+    auto visualizzazione = menuBar()->addMenu(traduci("&Visualizzazione", "&View"));
+    visualizzazione->addAction(m_azioneIndice);
+    visualizzazione->addSeparator();
+    auto carattere = visualizzazione->addAction(traduci("&Carattere...", "&Font..."), this, [this] {
+        const auto iniziale = m_carattere.value_or(
+            Carattere(m_vista->font(), m_vista->palette().color(QPalette::Text)));
+        Carattere::scegli(this, iniziale, [this](const Carattere &scelta) {
+            m_carattere = scelta;
+            m_carattere->applica(*m_vista->document());
+            auto tavolozza = m_vista->palette();
+            tavolozza.setColor(QPalette::Text, m_carattere->colore());
+            m_vista->setPalette(tavolozza);
+        });
+    });
+    auto barra = addToolBar(traduci("Strumenti", "Tools"));
+    barra->setMovable(false);
+    barra->setIconSize(QSize(20, 20));
+    barra->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    apriFile->setIcon(style()->standardIcon(QStyle::SP_DirOpenIcon));
+    apriFile->setIconVisibleInMenu(true);
+    carattere->setIconVisibleInMenu(true);
+    m_azioneIndice->setIconVisibleInMenu(true);
+    carattere->setIconText(traduci("Carattere", "Font"));
+    QPixmap simboloFont(40, 40);
+    simboloFont.setDevicePixelRatio(2);
+    simboloFont.fill(Qt::transparent);
+    QPainter pittore(&simboloFont);
+    pittore.setPen(palette().color(QPalette::ButtonText));
+    auto fontIcona = font();
+    fontIcona.setPixelSize(15);
+    fontIcona.setBold(true);
+    pittore.setFont(fontIcona);
+    pittore.drawText(QRect(0, 0, 20, 20), Qt::AlignCenter, "Aa");
+    pittore.end();
+    carattere->setIcon(QIcon(simboloFont));
+    QPixmap simboloIndice(40, 40);
+    simboloIndice.setDevicePixelRatio(2);
+    simboloIndice.fill(Qt::transparent);
+    QPainter elenco(&simboloIndice);
+    elenco.setRenderHint(QPainter::Antialiasing);
+    elenco.setPen(QPen(palette().color(QPalette::ButtonText), 1.7, Qt::SolidLine, Qt::RoundCap));
+    for (const int y : {5, 10, 15}) {
+        const int x = y == 5 ? 3 : 6;
+        elenco.drawPoint(x, y);
+        elenco.drawLine(x + 4, y, 17, y);
+    }
+    elenco.end();
+    m_azioneIndice->setIcon(QIcon(simboloIndice));
+    barra->addAction(apriFile);
+    barra->addSeparator();
+    barra->addAction(carattere);
+    barra->addAction(m_azioneIndice);
     auto aiuto = menuBar()->addMenu("?");
     aiuto->addAction(traduci("Informazioni su...", "About..."), this, [] {
         QDesktopServices::openUrl(QUrl(MD_VIEWER_URL));
@@ -251,16 +305,9 @@ void Finestra::preparaIndice() {
     divisore->setChildrenCollapsible(false);
     divisore->setStretchFactor(1, 1);
     divisore->setSizes({220, 640});
-    m_pulsanteIndice = new QToolButton;
-    m_pulsanteIndice->setText(m_indice->accessibleName());
-    m_pulsanteIndice->setAutoRaise(true);
-    m_pulsanteIndice->setCheckable(true);
-    m_pulsanteIndice->setChecked(true);
-    m_pulsanteIndice->setShortcut(QKeySequence(Qt::Key_F9));
-    m_pulsanteIndice->setToolTip(
-        traduci("Mostra o nascondi l’indice (F9)", "Show or hide contents (F9)"));
-    menuBar()->setCornerWidget(m_pulsanteIndice);
-    connect(m_pulsanteIndice, &QToolButton::toggled, m_indice, &QWidget::setVisible);
+    connect(m_azioneIndice, &QAction::toggled, m_indice, [this](bool visibile) {
+        m_indice->setVisible(visibile && m_indice->topLevelItemCount() > 0);
+    });
     const auto vai = [this](QTreeWidgetItem *voce) {
         QTextCursor cursore(m_vista->document());
         cursore.setPosition(voce->data(0, Qt::UserRole).toInt());
@@ -300,8 +347,8 @@ void Finestra::aggiornaIndice() {
     }
     const bool presente = m_indice->topLevelItemCount() > 0;
     m_indice->expandAll();
-    m_pulsanteIndice->setVisible(presente);
-    m_indice->setVisible(presente && m_pulsanteIndice->isChecked());
+    m_azioneIndice->setEnabled(presente);
+    m_indice->setVisible(presente && m_azioneIndice->isChecked());
 }
 
 void Finestra::aggiorna(Stato stato, const QString &percorso, const QString &motivo) {
@@ -394,6 +441,10 @@ void Finestra::apriDati(const QString &nome, const QByteArray &dati) {
             blocco.setBottomMargin(0);
             cursore.setBlockFormat(blocco);
         }
+    }
+    formattaIndici(*documento);
+    if (m_carattere) {
+        m_carattere->applica(*documento);
     }
     auto problemi = documento->avvisi();
     if (decodifica.hasError()) {

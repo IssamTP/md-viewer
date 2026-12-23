@@ -1,10 +1,12 @@
 #pragma once
+#include "carattere.hpp"
 #include "stato.hpp"
 #include <QMainWindow>
+#include <optional>
 
 class QLabel;
 class QTreeWidget;
-class QToolButton;
+class QAction;
 class QTextBrowser;
 
 /// Lettore Markdown di sola lettura.
@@ -32,9 +34,10 @@ class Finestra final : public QMainWindow {
     void preparaIndice();
     void verificaAggiornamenti();
     void aggiornaIndice();
+    std::optional<Carattere> m_carattere;
     QTextBrowser *m_vista;
     QTreeWidget *m_indice = nullptr;
-    QToolButton *m_pulsanteIndice = nullptr;
+    QAction *m_azioneIndice = nullptr;
     QLabel *m_percorso;
     QLabel *m_icona;
     Stato m_stato = Stato::Pronto;

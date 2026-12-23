@@ -1,16 +1,19 @@
 #include "finestra.hpp"
 #include "aggiornamenti.hpp"
 #include <QApplication>
+#include <QDialog>
 #include <QFile>
 #include <QLabel>
 #include <QLocale>
 #include <QMenuBar>
 #include <QPointer>
 #include <QScrollBar>
+#include <QSpinBox>
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTextBlock>
 #include <QTextBrowser>
+#include <QToolBar>
 #include <QToolButton>
 #include <QTreeWidget>
 
@@ -43,6 +46,12 @@ int main(int argc, char **argv) {
         verifica(menu.last()->menu()->actions().last()->text() ==
                      (italiano ? "Verifica presenza aggiornamenti" : "Check for updates"),
                  "Controllo aggiornamenti localizzato");
+        verifica(menu.at(1)->text() == (italiano ? "&Visualizzazione" : "&View") &&
+                     menu.at(1)->menu()->actions().first()->text() ==
+                         (italiano ? "&Indice" : "&Contents") &&
+                     menu.at(1)->menu()->actions().last()->text() ==
+                         (italiano ? "&Carattere..." : "&Font..."),
+                 "Menu visualizzazione localizzato");
         const auto etichette = provaLingua.statusBar()->findChildren<QLabel *>();
         verifica(etichette.first()->text() == (italiano ? "Pronto" : "Ready"), "Stato localizzato");
         provaLingua.apriDati("file.md", "![foto](assente.png)");
@@ -56,15 +65,73 @@ int main(int argc, char **argv) {
     finestra.show();
     auto vista = finestra.findChild<QTextBrowser *>();
     verifica(vista && vista->isReadOnly() && finestra.stato() == Stato::Pronto, "Avvio");
-    verifica(finestra.menuBar()->actions().size() == 2, "Menu");
+    verifica(finestra.menuBar()->actions().size() == 3, "Menu");
+    auto barra = finestra.findChild<QToolBar *>();
+    verifica(barra && barra->toolButtonStyle() == Qt::ToolButtonIconOnly &&
+                 !finestra.menuBar()->cornerWidget(),
+             "Toolbar solo icone");
+    const auto azioni = barra->actions();
+    const auto menu = finestra.menuBar()->actions();
+    verifica(azioni.size() == 4 && azioni.first() == menu.first()->menu()->actions().first() &&
+                 azioni.at(1)->isSeparator() && menu.at(1)->menu()->actions().size() == 3 &&
+                 azioni.last() == menu.at(1)->menu()->actions().first() &&
+                 menu.at(1)->menu()->actions().at(1)->isSeparator() &&
+                 azioni.at(2) == menu.at(1)->menu()->actions().last(),
+             "Azioni condivise fra menu e toolbar");
+    finestra.apriDati("Apici.md",
+                      "x<sup>2</sup> e H<sub>2</sub>O\n\n`<sup>2</sup>`\n\n```\n<sub>2</sub>\n```");
+    verifica(vista->toPlainText().startsWith("x2 e H2O") &&
+                 vista->toPlainText().contains("<sup>2</sup>") &&
+                 vista->toPlainText().contains("<sub>2</sub>"),
+             "Apici e pedici, salvo nel codice");
+    auto formato = [vista](int posizione) {
+        QTextCursor cursore(vista->document());
+        cursore.setPosition(posizione + 1);
+        return cursore.charFormat();
+    };
+    verifica(formato(1).verticalAlignment() == QTextCharFormat::AlignSuperScript &&
+                 formato(6).verticalAlignment() == QTextCharFormat::AlignSubScript,
+             "Allineamento verticale");
+    finestra.apriDati("Titoli.md", "# Titolo\n\n## Secondo\n\n**Testo** e *corsivo*");
+    const auto originale = formato(0);
+    const auto cambia = [&](bool conferma) {
+        azioni.at(2)->trigger();
+        auto dialogo = qobject_cast<QDialog *>(app.activeModalWidget());
+        verifica(dialogo != nullptr, "Dialogo carattere");
+        dialogo->findChild<QSpinBox *>()->setValue(20);
+        dialogo->done(conferma ? QDialog::Accepted : QDialog::Rejected);
+    };
+    cambia(false);
+    verifica(formato(0) == originale, "Annulla lascia invariato il documento");
+    cambia(true);
+    verifica(formato(0).fontPointSize() == 30 && formato(7).fontPointSize() == 28 &&
+                 formato(15).fontPointSize() == 20 && formato(15).fontWeight() == QFont::Bold &&
+                 formato(23).fontItalic(),
+             "Dimensioni e enfasi");
+    Carattere stile(QFont("Serif", 12), QColor("#213951"));
+    stile.applica(*vista->document());
+    verifica(formato(0).fontPointSize() == 18 &&
+                 formato(15).foreground().color() == stile.colore() &&
+                 formato(15).fontFamilies().toStringList().contains("Serif"),
+             "Famiglia e colore comuni");
     finestra.apriDati("Prova.md", "# Titolo\n\nTesto locale");
     verifica(finestra.stato() == Stato::Successo && vista->toPlainText().contains("Testo locale"),
              "Apertura da memoria");
+    verifica(formato(0).fontPointSize() == 30, "Scelta mantenuta al cambio del documento");
     finestra.chiudiDocumento();
     verifica(finestra.stato() == Stato::Pronto && vista->toPlainText().isEmpty(),
              "Chiusura documento");
     const auto indice = finestra.findChild<QTreeWidget *>();
-    auto pulsante = qobject_cast<QToolButton *>(finestra.menuBar()->cornerWidget());
+    for (auto azione : azioni) {
+        if (!azione->isSeparator()) {
+            verifica(!azione->icon().isNull() && azione->isIconVisibleInMenu() &&
+                         !azione->toolTip().isEmpty(),
+                     "Icona condivisa e suggerimento");
+        }
+    }
+    auto pulsante = qobject_cast<QToolButton *>(barra->widgetForAction(azioni.last()));
+    verifica(!azioni.last()->isEnabled() && azioni.last()->shortcut() == QKeySequence(Qt::Key_F9),
+             "Indice disabilitato senza titoli e F9 conservato");
     verifica(indice && pulsante && indice->isHidden(), "Indice assente dopo la chiusura");
     const QByteArray lungo = QByteArray("Riga di prova.\n\n").repeated(40);
     finestra.apriDati("Indice.md", "# Titolo\n\n### **Esempio**\n\n```\n# Ignorato\n```\n\n" +
@@ -84,8 +151,8 @@ int main(int argc, char **argv) {
     verifica(vista->textCursor().position() == 0, "Navigazione da tastiera");
     pulsante->click();
     verifica(indice->isHidden(), "Nascondi indice");
-    pulsante->click();
-    verifica(indice->isVisible(), "Mostra indice");
+    azioni.last()->trigger();
+    verifica(pulsante->isChecked() && indice->isVisible(), "Mostra indice");
     finestra.apriDati("Prova.md", "Senza titoli");
     verifica(indice->isHidden() && indice->topLevelItemCount() == 0, "Sostituzione documento");
     const auto percorso = dir.filePath("Caffè e tè.md");

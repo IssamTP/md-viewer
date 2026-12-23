@@ -38,7 +38,9 @@ Per controllare un download su Linux, salva anche `SHA256SUMS` nella stessa dire
 
 L’interfaccia segue la lingua del sistema o del browser. Usa l’italiano se è la lingua principale, altrimenti l’inglese.
 
-I titoli del documento formano un **indice navigabile** a sinistra. Fai clic su una voce o selezionala con le frecce e premi Invio. Trascina il divisore per regolare la larghezza. Il pulsante **Indice** o **F9** mostra e nasconde il pannello. Se il documento non contiene titoli, lo spazio resta interamente dedicato alla lettura.
+I titoli del documento formano un **indice navigabile** a sinistra. Fai clic su una voce o selezionala con le frecce e premi Invio. Trascina il divisore per regolare la larghezza. Per mostrare o nascondere il pannello usa **Visualizzazione → Indice**, la relativa icona nella barra degli strumenti o **F9**. Se il documento non contiene titoli, lo spazio resta interamente dedicato alla lettura.
+
+In **Visualizzazione → Carattere** oppure con l’icona **Aa** scegli famiglia, dimensione di base e colore. L’anteprima si aggiorna durante la scelta. Conferma con **OK** per applicare le impostazioni fino alla chiusura dell’applicazione o al ricaricamento della pagina. Un titolo di primo livello è grande una volta e mezza il testo di base.
 
 Con **File → Apri** scegli un documento UTF-8. Puoi anche trascinarlo nella finestra o passare il percorso come primo argomento.
 
@@ -51,7 +53,7 @@ Con **File → Apri** scegli un documento UTF-8. Puoi anche trascinarlo nella fi
 
 Passa il puntatore sull’icona per leggere i dettagli o sul percorso per vederlo per intero.
 
-Il lettore usa il dialetto GitHub di Qt senza interpretare HTML. Carica le immagini locali relative alla cartella del documento. Le immagini remote non vengono scaricate. I blocchi Mermaid, PlantUML e Graphviz restano visibili come codice. Questi casi, le immagini mancanti e i caratteri UTF-8 non validi generano un avviso. Il controllo non rileva tutte le estensioni Markdown sconosciute.
+Il lettore usa il dialetto GitHub di Qt e riconosce le coppie semplici `<sup>…</sup>` e `<sub>…</sub>` per apici e pedici al di fuori del codice. Il resto dell’HTML non viene interpretato. Carica le immagini locali relative alla cartella del documento. Le immagini remote non vengono scaricate. I blocchi Mermaid, PlantUML e Graphviz restano visibili come codice. Questi casi, le immagini mancanti e i caratteri UTF-8 non validi generano un avviso. Il controllo non rileva tutte le estensioni Markdown sconosciute.
 
 ### Aggiornamenti
 

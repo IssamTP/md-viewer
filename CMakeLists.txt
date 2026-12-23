@@ -15,7 +15,7 @@ else()
     set(widgets PkgConfig::Widgets)
 endif()
 
-add_library(viewer gui/finestra.cpp gui/aggiornamenti.cpp)
+add_library(viewer gui/finestra.cpp gui/aggiornamenti.cpp gui/carattere.cpp)
 target_include_directories(viewer PUBLIC gui core)
 target_compile_definitions(viewer PRIVATE MD_VIEWER_VERSION="${PROJECT_VERSION}" MD_VIEWER_URL="${MD_VIEWER_URL}")
 target_link_libraries(viewer PUBLIC ${widgets})
