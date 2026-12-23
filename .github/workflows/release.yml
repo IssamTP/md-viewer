@@ -77,7 +77,7 @@ jobs:
           case '${{ matrix.package }}' in
             windows)
               test -s dist/*.exe
-              unzip -Z1 dist/*.zip > manifest.txt
+              cmake -E tar tf dist/*.zip > manifest.txt
               grep -i '/bin/md-viewer.exe$' manifest.txt
               grep -i '/bin/Qt6Widgets.dll$' manifest.txt
               grep -i '/platforms/qwindows.dll$' manifest.txt
