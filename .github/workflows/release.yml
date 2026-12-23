@@ -1,0 +1,108 @@
+name: Build e rilascio
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, package: deb}
+          - {os: ubuntu-24.04, package: appimage}
+          - {os: windows-2022, package: windows}
+          - {os: macos-15, package: macos}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libxcb-render-util0 libxcb-image0
+          if [[ '${{ matrix.package }}' == deb ]]; then
+            sudo apt-get install -y qt6-base-dev libqt6svg6 dpkg-dev
+          fi
+      - if: runner.os == 'Windows'
+        run: |
+          if ! command -v makensis; then
+            if [[ ! -f '/c/Program Files (x86)/NSIS/makensis.exe' ]]; then
+              choco install nsis -y
+            fi
+            echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+          fi
+      - if: matrix.package != 'deb'
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
+        with:
+          version: '6.8.3'
+          install-deps: false
+          archives: 'qtbase qtsvg ${{ runner.os == ''Linux'' && ''icu'' || '''' }}'
+      - name: Compila e verifica
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release --parallel 3
+          ctest --test-dir build -C Release --output-on-failure
+          version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/CMakeCache.txt)
+          test -n "$version"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Crea pacchetti
+        run: |
+          if [[ '${{ matrix.package }}' == appimage ]]; then
+            bash packaging/appimage.sh "$VERSION"
+          else
+            (cd build && cpack -C Release)
+          fi
+          mkdir dist
+          find build/packages -maxdepth 1 -type f \( -name '*.deb' -o -name '*.AppImage' -o -name '*.exe' -o -name '*.zip' -o -name '*.dmg' \) -exec cp {} dist/ \;
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: package-${{ matrix.package }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Verifica pacchetti e aggiungi sorgenti Qt
+        working-directory: dist
+        run: |
+          for ext in deb AppImage exe zip dmg; do test -s *."$ext"; done
+          for module in qtbase qtsvg; do
+            file="$module-everywhere-src-6.8.3.tar.xz"
+            curl -fsSL --retry 3 "https://download.qt.io/archive/qt/6.8/6.8.3/submodules/$file" -o "$file"
+          done
+          echo '56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80  qtbase-everywhere-src-6.8.3.tar.xz' | sha256sum -c
+          echo '35eb516460f00f264eb504baa253432384351cf23fb9980a5857190e8deef438  qtsvg-everywhere-src-6.8.3.tar.xz' | sha256sum -c
+          sha256sum * > SHA256SUMS
+      - name: Pubblica su GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == v0.* || "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" --title "MD Viewer $GITHUB_REF_NAME" --notes-file CHANGELOG.md dist/*

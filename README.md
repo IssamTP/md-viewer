@@ -1,6 +1,27 @@
 # MD Viewer
 
+![Icona di MD Viewer](packaging/md-viewer.png)
+
 Lettore Markdown di sola lettura in C++23 e Qt Widgets. Apre un documento per finestra e segue il tema del sistema.
+
+[Scarica MD Viewer 0.1.0](https://github.com/IssamTP/md-viewer/releases/tag/v0.1.0) · [Novità e limiti noti](CHANGELOG.md)
+
+![Anteprima di MD Viewer su Linux](docs/anteprima.png)
+
+## Installazione
+
+Scegli il pacchetto della tua piattaforma dalla pagina della versione di prova.
+
+| Sistema | Pacchetto | Avvio |
+| --- | --- | --- |
+| Debian 13, Ubuntu 24.04 e derivate compatibili, amd64 | DEB | Apri il file con il gestore dei pacchetti |
+| Linux x86-64, con X11 o XWayland | AppImage | Rendi il file eseguibile dalle proprietà e aprilo |
+| Windows x64 | EXE oppure ZIP | Avvia il programma di installazione oppure estrai lo ZIP e apri `bin/md-viewer.exe` |
+| macOS con Apple Silicon | DMG | Apri il disco e trascina MD Viewer in Applicazioni |
+
+L’AppImage è compilata su Ubuntu 24.04 e richiede librerie di sistema compatibili. Se FUSE non è disponibile puoi avviarla con `--appimage-extract-and-run`. Windows e macOS possono segnalare l’assenza di una firma certificata.
+
+Per controllare un download su Linux, salva anche `SHA256SUMS` nella stessa directory ed esegui `sha256sum --ignore-missing -c SHA256SUMS`.
 
 ## Uso
 
@@ -29,8 +50,12 @@ ctest --test-dir build -C Release --output-on-failure
 
 Su Linux avvia la copia locale con `./build/md-viewer README.md`. Il file desktop per l’installazione richiede che md-viewer sia nel PATH. L’associazione predefinita ai file .md resta a scelta dell’utente.
 
+## Creare un rilascio
+
+Aggiorna la versione in CMake e la cronologia delle modifiche. Verifica le build su `main` prima di inviare un tag annotato `vX.Y.Z` corrispondente alla versione. GitHub Actions ricompila, esegue CTest e pubblica gli allegati solo se tutte le piattaforme superano i controlli. I tag `v0.*` e quelli con un suffisso preceduto da un trattino generano una pre-release.
+
 ## Licenza
 
 MD Viewer è gratuito e distribuito con [licenza MIT](LICENSE). Copyright © 2026 IssamTP.
 
-Qt è una dipendenza separata e mantiene le [proprie condizioni di licenza](https://www.qt.io/development/open-source-lgpl-obligations).
+Vedi gli [avvisi di terze parti](THIRD_PARTY.md). Qt è una dipendenza separata e mantiene le [proprie condizioni di licenza](https://www.qt.io/development/open-source-lgpl-obligations).

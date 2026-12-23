@@ -1,6 +1,7 @@
 #include "finestra.hpp"
 #include <QApplication>
 #include <QFileOpenEvent>
+#include <QIcon>
 
 class Applicazione final : public QApplication {
   public:
@@ -24,6 +25,8 @@ class Applicazione final : public QApplication {
 
 int main(int argc, char **argv) {
     Applicazione app(argc, argv);
+    QApplication::setDesktopFileName("md-viewer");
+    QApplication::setWindowIcon(QIcon::fromTheme("md-viewer", QIcon(":/md-viewer.png")));
     const auto argomenti = app.arguments();
     if (argomenti.size() > 1) {
         app.finestra().apri(argomenti.at(1));
