@@ -5,12 +5,14 @@ version=$1
 app="$PWD/build/AppDir"
 cmake --install build --prefix "$app/usr" --config Release
 mkdir -p "$app/usr/lib" "$app/usr/plugins/platforms" "$app/usr/plugins/imageformats"
-for lib in Core Gui Widgets DBus XcbQpa Svg; do
+for lib in Core Gui Widgets Network DBus XcbQpa Svg; do
     cp -L "$QT_ROOT_DIR/lib/libQt6$lib.so.6" "$app/usr/lib/"
 done
 for lib in "$QT_ROOT_DIR"/lib/libicu{data,i18n,uc}.so.??; do
     if [[ -f $lib ]]; then cp -L "$lib" "$app/usr/lib/"; fi
 done
+mkdir -p "$app/usr/plugins/tls"
+cp "$QT_ROOT_DIR/plugins/tls/libqopensslbackend.so" "$app/usr/plugins/tls/"
 cp "$QT_ROOT_DIR"/plugins/platforms/libq{xcb,offscreen}.so "$app/usr/plugins/platforms/"
 cp "$QT_ROOT_DIR"/plugins/imageformats/libq{jpeg,gif,svg}.so "$app/usr/plugins/imageformats/"
 printf '[Paths]\nPrefix=..\nPlugins=plugins\n' > "$app/usr/bin/qt.conf"

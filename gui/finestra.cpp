@@ -1,4 +1,5 @@
 #include "finestra.hpp"
+#include "aggiornamenti.hpp"
 #include <QDesktopServices>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -6,9 +7,13 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QMimeData>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QPainter>
 #include <QPointer>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QSplitter>
 #include <QStatusBar>
@@ -16,6 +21,7 @@
 #include <QTextBlock>
 #include <QTextBrowser>
 #include <QTextTable>
+#include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <array>
@@ -148,9 +154,12 @@ Finestra::Finestra() : m_vista(new QTextBrowser), m_percorso(new Percorso), m_ic
 #else
     file->addAction(traduci("&Esci", "E&xit"), QKeySequence::Quit, this, &QWidget::close);
 #endif
-    menuBar()->addMenu("?")->addAction(traduci("Informazioni su...", "About..."), this, [] {
+    auto aiuto = menuBar()->addMenu("?");
+    aiuto->addAction(traduci("Informazioni su...", "About..."), this, [] {
         QDesktopServices::openUrl(QUrl(MD_VIEWER_URL));
     });
+    aiuto->addAction(traduci("Verifica presenza aggiornamenti", "Check for updates"), this,
+                     &Finestra::verificaAggiornamenti);
     preparaIndice();
     m_vista->setAcceptDrops(false);
     m_vista->setOpenLinks(false);
@@ -174,6 +183,56 @@ Finestra::Finestra() : m_vista(new QTextBrowser), m_percorso(new Percorso), m_ic
     statusBar()->addWidget(m_percorso, 1);
     statusBar()->addPermanentWidget(m_icona);
     aggiorna(Stato::Pronto, {}, {});
+}
+
+void Finestra::verificaAggiornamenti() {
+    auto dialogo = new QMessageBox(this);
+    dialogo->setAttribute(Qt::WA_DeleteOnClose);
+    dialogo->setWindowTitle("MD Viewer");
+    dialogo->setTextFormat(Qt::PlainText);
+    dialogo->setText(traduci("Verifica aggiornamenti in corso…", "Checking for updates…"));
+    auto chiudi = dialogo->addButton(traduci("Chiudi", "Close"), QMessageBox::RejectRole);
+    dialogo->setDefaultButton(chiudi);
+    dialogo->open();
+
+    auto rete = new QNetworkAccessManager(dialogo);
+    QNetworkRequest richiesta(
+        QUrl("https://api.github.com/repos/IssamTP/md-viewer/releases?per_page=100"));
+#ifndef Q_OS_WASM
+    richiesta.setRawHeader("User-Agent", "MD-Viewer/" MD_VIEWER_VERSION);
+#endif
+    auto risposta = rete->get(richiesta);
+    QTimer::singleShot(15000, risposta, [risposta] {
+        if (risposta->isRunning()) {
+            risposta->abort();
+        }
+    });
+    connect(risposta, &QNetworkReply::finished, dialogo, [dialogo, risposta] {
+        const auto attuale = QVersionNumber::fromString(MD_VIEWER_VERSION);
+        const auto ultima = risposta->error() == QNetworkReply::NoError
+                                ? ultimaVersione(risposta->readAll())
+                                : QVersionNumber{};
+        risposta->deleteLater();
+        QString destinazione = MD_VIEWER_URL "/releases";
+        if (ultima.isNull()) {
+            dialogo->setText(traduci("Impossibile verificare gli aggiornamenti. Riprova più tardi.",
+                                     "Could not check for updates. Please try again later."));
+        } else if (ultima > attuale) {
+            dialogo->setText(traduci("È disponibile MD Viewer %1.", "MD Viewer %1 is available.")
+                                 .arg(ultima.toString()));
+            destinazione += "/tag/v" + ultima.toString();
+        } else {
+            dialogo->setText(
+                traduci("Non sono disponibili aggiornamenti.", "No updates available."));
+        }
+        dialogo->setInformativeText(
+            traduci("Versione in uso: %1", "Current version: %1").arg(attuale.toString()));
+        auto apri = dialogo->addButton(traduci("Apri su GitHub", "View on GitHub"),
+                                       QMessageBox::AcceptRole);
+        connect(apri, &QPushButton::clicked, dialogo, [destinazione] {
+            QDesktopServices::openUrl(QUrl(destinazione));
+        });
+    });
 }
 
 void Finestra::preparaIndice() {

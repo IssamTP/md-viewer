@@ -30,6 +30,7 @@ class Finestra final : public QMainWindow {
   private:
     void aggiorna(Stato stato, const QString &percorso, const QString &motivo);
     void preparaIndice();
+    void verificaAggiornamenti();
     void aggiornaIndice();
     QTextBrowser *m_vista;
     QTreeWidget *m_indice = nullptr;

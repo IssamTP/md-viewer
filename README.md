@@ -53,9 +53,13 @@ Passa il puntatore sull’icona per leggere i dettagli o sul percorso per vederl
 
 Il lettore usa il dialetto GitHub di Qt senza interpretare HTML. Carica le immagini locali relative alla cartella del documento. Le immagini remote non vengono scaricate. I blocchi Mermaid, PlantUML e Graphviz restano visibili come codice. Questi casi, le immagini mancanti e i caratteri UTF-8 non validi generano un avviso. Il controllo non rileva tutte le estensioni Markdown sconosciute.
 
+### Aggiornamenti
+
+**? → Verifica presenza aggiornamenti** confronta la versione in uso con le ultime 100 release pubbliche di GitHub che usano il formato `vX.Y.Z`, incluse le pre-release. La richiesta parte solo quando scegli la voce di menu. Non contiene il nome né il contenuto del documento. Il pulsante **Apri su GitHub** consente di consultare il rilascio. Il programma non scarica o installa aggiornamenti automaticamente.
+
 ## Compilazione
 
-Servono CMake 3.25 o successivo, un compilatore C++23 e i file di sviluppo di Qt 6.4 o successivo con Widgets.
+Servono CMake 3.25 o successivo, un compilatore C++23 e i file di sviluppo di Qt 6.4 o successivo con Widgets e Network.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release

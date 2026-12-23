@@ -1,4 +1,5 @@
 #include "finestra.hpp"
+#include "aggiornamenti.hpp"
 #include <QApplication>
 #include <QFile>
 #include <QLabel>
@@ -22,6 +23,13 @@ void verifica(bool condizione, const char *messaggio) {
 } // namespace
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
+    verifica(ultimaVersione(R"([{"tag_name":"v0.9.9"},{"tag_name":"v0.10.0","prerelease":true},
+                                 {"tag_name":"v1.0.0","draft":true},{"tag_name":"v0.8.0"},
+                                 {"tag_name":"v2.0.0-test"}])") == QVersionNumber(0, 10, 0),
+             "Confronto numerico di rilasci e anteprime");
+    verifica(ultimaVersione("{}").isNull() && ultimaVersione("[]").isNull() &&
+                 ultimaVersione("errore").isNull(),
+             "Risposta GitHub non valida");
     for (const auto lingua : {"it_IT", "en_US", "fr_FR"}) {
         QLocale::setDefault(QLocale(lingua));
         const bool italiano = QLocale().language() == QLocale::Italian;
@@ -32,6 +40,9 @@ int main(int argc, char **argv) {
         verifica(menu.last()->menu()->actions().first()->text() ==
                      (italiano ? "Informazioni su..." : "About..."),
                  "Informazioni localizzate");
+        verifica(menu.last()->menu()->actions().last()->text() ==
+                     (italiano ? "Verifica presenza aggiornamenti" : "Check for updates"),
+                 "Controllo aggiornamenti localizzato");
         const auto etichette = provaLingua.statusBar()->findChildren<QLabel *>();
         verifica(etichette.first()->text() == (italiano ? "Pronto" : "Ready"), "Stato localizzato");
         provaLingua.apriDati("file.md", "![foto](assente.png)");
