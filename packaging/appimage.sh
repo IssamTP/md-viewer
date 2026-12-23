@@ -8,7 +8,7 @@ mkdir -p "$app/usr/lib" "$app/usr/plugins/platforms" "$app/usr/plugins/imageform
 for lib in Core Gui Widgets DBus XcbQpa Svg; do
     cp -L "$QT_ROOT_DIR/lib/libQt6$lib.so.6" "$app/usr/lib/"
 done
-for lib in "$QT_ROOT_DIR"/lib/libicu*.so.??; do
+for lib in "$QT_ROOT_DIR"/lib/libicu{data,i18n,uc}.so.??; do
     if [[ -f $lib ]]; then cp -L "$lib" "$app/usr/lib/"; fi
 done
 cp "$QT_ROOT_DIR"/plugins/platforms/libq{xcb,offscreen}.so "$app/usr/plugins/platforms/"
