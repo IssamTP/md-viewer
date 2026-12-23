@@ -18,7 +18,7 @@ jobs:
           - {os: ubuntu-24.04, package: deb}
           - {os: ubuntu-24.04, package: appimage}
           - {os: windows-2022, package: windows}
-          - {os: macos-26, package: macos}
+          - {os: macos-15-intel, package: macos}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -54,7 +54,11 @@ jobs:
           set -o pipefail
           trap 'tail -20 "$RUNNER_TEMP/build.log" | while IFS= read -r line; do echo "::error::${line:0:480}"; done' ERR
           exec > >(tee "$RUNNER_TEMP/build.log") 2>&1
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          options=()
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            options+=("-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64" "-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0")
+          fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "${options[@]}"
           cmake --build build --config Release --parallel 3
           ctest --test-dir build -C Release --output-on-failure
           version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/CMakeCache.txt)
@@ -87,7 +91,8 @@ jobs:
               hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/volume" dist/*.dmg
               app="$RUNNER_TEMP/volume/md-viewer.app/Contents"
               test -x "$app/MacOS/md-viewer"
-              test -d "$app/Frameworks/QtWidgets.framework"
+              lipo -verify_arch x86_64 arm64 "$app/MacOS/md-viewer"
+              lipo -verify_arch x86_64 arm64 "$app/Frameworks/QtWidgets.framework/QtWidgets"
               test -f "$app/PlugIns/platforms/libqcocoa.dylib"
               hdiutil detach "$RUNNER_TEMP/volume"
               ;;

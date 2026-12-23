@@ -17,7 +17,7 @@ Scegli il pacchetto della tua piattaforma dalla pagina della versione di prova.
 | Debian 13, Ubuntu 24.04 e derivate compatibili, amd64 | DEB | Apri il file con il gestore dei pacchetti |
 | Linux x86-64, con X11 o XWayland | AppImage | Rendi il file eseguibile dalle proprietà e aprilo |
 | Windows x64 | EXE oppure ZIP | Avvia il programma di installazione oppure estrai lo ZIP e apri `bin/md-viewer.exe` |
-| macOS con Apple Silicon | DMG | Apri il disco e trascina MD Viewer in Applicazioni |
+| macOS 13 o successivo, Intel e Apple Silicon | DMG | Apri il disco e trascina MD Viewer in Applicazioni |
 
 L’AppImage è compilata su Ubuntu 24.04 e richiede librerie di sistema compatibili. Se FUSE non è disponibile puoi avviarla con `--appimage-extract-and-run`. Windows e macOS possono segnalare l’assenza di una firma certificata.
 
