@@ -18,7 +18,7 @@ jobs:
           - {os: ubuntu-24.04, package: deb}
           - {os: ubuntu-24.04, package: appimage}
           - {os: windows-2022, package: windows}
-          - {os: macos-15, package: macos}
+          - {os: macos-26, package: macos}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -72,6 +72,35 @@ jobs:
           fi
           mkdir dist
           find build/packages -maxdepth 1 -type f \( -name '*.deb' -o -name '*.AppImage' -o -name '*.exe' -o -name '*.zip' -o -name '*.dmg' \) -exec cp {} dist/ \;
+      - name: Controlla contenuto dei pacchetti
+        run: |
+          case '${{ matrix.package }}' in
+            windows)
+              test -s dist/*.exe
+              unzip -Z1 dist/*.zip > manifest.txt
+              grep -i '/bin/md-viewer.exe$' manifest.txt
+              grep -i '/bin/Qt6Widgets.dll$' manifest.txt
+              grep -i '/platforms/qwindows.dll$' manifest.txt
+              ;;
+            macos)
+              hdiutil verify dist/*.dmg
+              hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/volume" dist/*.dmg
+              app="$RUNNER_TEMP/volume/md-viewer.app/Contents"
+              test -x "$app/MacOS/md-viewer"
+              test -d "$app/Frameworks/QtWidgets.framework"
+              test -f "$app/PlugIns/platforms/libqcocoa.dylib"
+              hdiutil detach "$RUNNER_TEMP/volume"
+              ;;
+            deb)
+              dpkg-deb -x dist/*.deb extracted
+              test -x extracted/usr/bin/md-viewer
+              test -s extracted/usr/share/doc/md-viewer/THIRD_PARTY.md
+              ;;
+            appimage)
+              test -s dist/*.AppImage
+              test -s build/AppDir/usr/plugins/platforms/libqxcb.so
+              ;;
+          esac
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: package-${{ matrix.package }}
