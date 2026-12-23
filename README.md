@@ -36,6 +36,10 @@ Per controllare un download su Linux, salva anche `SHA256SUMS` nella stessa dire
 
 ## Uso
 
+L’interfaccia segue la lingua del sistema o del browser. Usa l’italiano se è la lingua principale, altrimenti l’inglese.
+
+I titoli del documento formano un **indice navigabile** a sinistra. Fai clic su una voce o selezionala con le frecce e premi Invio. Trascina il divisore per regolare la larghezza. Il pulsante **Indice** o **F9** mostra e nasconde il pannello. Se il documento non contiene titoli, lo spazio resta interamente dedicato alla lettura.
+
 Con **File → Apri** scegli un documento UTF-8. Puoi anche trascinarlo nella finestra o passare il percorso come primo argomento.
 
 | Indicatore | Significato |

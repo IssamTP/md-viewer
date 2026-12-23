@@ -3,6 +3,8 @@
 #include <QMainWindow>
 
 class QLabel;
+class QTreeWidget;
+class QToolButton;
 class QTextBrowser;
 
 /// Lettore Markdown di sola lettura.
@@ -27,7 +29,11 @@ class Finestra final : public QMainWindow {
 
   private:
     void aggiorna(Stato stato, const QString &percorso, const QString &motivo);
+    void preparaIndice();
+    void aggiornaIndice();
     QTextBrowser *m_vista;
+    QTreeWidget *m_indice = nullptr;
+    QToolButton *m_pulsanteIndice = nullptr;
     QLabel *m_percorso;
     QLabel *m_icona;
     Stato m_stato = Stato::Pronto;

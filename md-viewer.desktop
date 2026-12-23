@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=MD Viewer
-Comment=Visualizza documenti Markdown
+Comment=View Markdown documents
+Comment[it]=Visualizza documenti Markdown
 Exec=md-viewer %f
 Icon=md-viewer
 Terminal=false

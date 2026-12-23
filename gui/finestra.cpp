@@ -4,18 +4,30 @@
 #include <QDragEnterEvent>
 #include <QFileDialog>
 #include <QLabel>
+#include <QLocale>
 #include <QMenuBar>
 #include <QMimeData>
 #include <QPainter>
 #include <QPointer>
+#include <QScrollBar>
+#include <QSplitter>
 #include <QStatusBar>
 #include <QStringConverter>
 #include <QTextBlock>
 #include <QTextBrowser>
 #include <QTextTable>
+#include <QToolButton>
+#include <QTreeWidget>
+#include <array>
 
 namespace {
 const QString filtro = "Markdown (*.md *.markdown *.mdown *.mkd *.MD)";
+
+/// Segue la lingua dell'interfaccia, indipendentemente dal formato regionale.
+QString traduci(const char *italiano, const char *inglese) {
+    const auto lingua = QLocale().uiLanguages().value(0);
+    return QString::fromUtf8(QLocale(lingua).language() == QLocale::Italian ? italiano : inglese);
+}
 
 class Percorso final : public QLabel {
   protected:
@@ -65,7 +77,9 @@ class Documento final : public QTextDocument {
                                     .trimmed()
                                     .toLower();
             if (diagramma(lingua.toStdString())) {
-                problemi << tr("Diagramma %1 mostrato come codice.").arg(lingua);
+                problemi << traduci("Diagramma %1 mostrato come codice.",
+                                    "%1 diagram displayed as code.")
+                                .arg(lingua);
             }
             for (auto it = blocco.begin(); !it.atEnd(); ++it) {
                 const auto formato = it.fragment().charFormat();
@@ -73,7 +87,8 @@ class Documento final : public QTextDocument {
                     auto nome = formato.toImageFormat().name();
                     auto url = baseUrl().resolved(QUrl(nome));
                     if (resource(ImageResource, url).value<QImage>().isNull()) {
-                        problemi << tr("Immagine non disponibile: %1").arg(nome.left(180));
+                        problemi << traduci("Immagine non disponibile: %1", "Image unavailable: %1")
+                                        .arg(nome.left(180));
                     }
                 }
             }
@@ -110,7 +125,7 @@ Finestra::Finestra() : m_vista(new QTextBrowser), m_percorso(new Percorso), m_ic
     setWindowTitle("MD Viewer");
     setAcceptDrops(true);
     auto file = menuBar()->addMenu("&File");
-    file->addAction("&Apri", QKeySequence::Open, this, [this] {
+    file->addAction(traduci("&Apri", "&Open"), QKeySequence::Open, this, [this] {
 #ifdef Q_OS_WASM
         QFileDialog::getOpenFileContent(filtro,
                                         [this](const QString &nome, const QByteArray &dati) {
@@ -120,7 +135,7 @@ Finestra::Finestra() : m_vista(new QTextBrowser), m_percorso(new Percorso), m_ic
                                         });
 #else
         const auto nome =
-            QFileDialog::getOpenFileName(this, "Apri Markdown", {}, filtro + ";;Tutti i file (*)");
+            QFileDialog::getOpenFileName(this, traduci("Apri Markdown", "Open Markdown file"), {}, filtro + traduci(";;Tutti i file (*)", ";;All files (*)"));
         if (!nome.isEmpty()) {
             apri(nome);
         }
@@ -128,14 +143,15 @@ Finestra::Finestra() : m_vista(new QTextBrowser), m_percorso(new Percorso), m_ic
     });
     file->addSeparator();
 #ifdef Q_OS_WASM
-    file->addAction("&Chiudi documento", this, &Finestra::chiudiDocumento);
+    file->addAction(traduci("&Chiudi documento", "&Close document"), this,
+                    &Finestra::chiudiDocumento);
 #else
-    file->addAction("&Esci", QKeySequence::Quit, this, &QWidget::close);
+    file->addAction(traduci("&Esci", "E&xit"), QKeySequence::Quit, this, &QWidget::close);
 #endif
-    menuBar()->addMenu("?")->addAction("Informazione su...", this, [] {
+    menuBar()->addMenu("?")->addAction(traduci("Informazioni su...", "About..."), this, [] {
         QDesktopServices::openUrl(QUrl(MD_VIEWER_URL));
     });
-    setCentralWidget(m_vista);
+    preparaIndice();
     m_vista->setAcceptDrops(false);
     m_vista->setOpenLinks(false);
     m_vista->setFrameShape(QFrame::NoFrame);
@@ -160,10 +176,79 @@ Finestra::Finestra() : m_vista(new QTextBrowser), m_percorso(new Percorso), m_ic
     aggiorna(Stato::Pronto, {}, {});
 }
 
+void Finestra::preparaIndice() {
+    auto divisore = new QSplitter(Qt::Horizontal);
+    setCentralWidget(divisore);
+    m_indice = new QTreeWidget;
+    m_indice->setHeaderHidden(true);
+    m_indice->setFrameShape(QFrame::NoFrame);
+    m_indice->setIndentation(16);
+    m_indice->setUniformRowHeights(true);
+    m_indice->setStyleSheet("QTreeView::item { padding: 5px 2px; }");
+    m_indice->setAccessibleName(traduci("Indice", "Contents"));
+    m_indice->setAcceptDrops(false);
+    divisore->addWidget(m_indice);
+    divisore->addWidget(m_vista);
+    divisore->setChildrenCollapsible(false);
+    divisore->setStretchFactor(1, 1);
+    divisore->setSizes({220, 640});
+    m_pulsanteIndice = new QToolButton;
+    m_pulsanteIndice->setText(m_indice->accessibleName());
+    m_pulsanteIndice->setAutoRaise(true);
+    m_pulsanteIndice->setCheckable(true);
+    m_pulsanteIndice->setChecked(true);
+    m_pulsanteIndice->setShortcut(QKeySequence(Qt::Key_F9));
+    m_pulsanteIndice->setToolTip(
+        traduci("Mostra o nascondi l’indice (F9)", "Show or hide contents (F9)"));
+    menuBar()->setCornerWidget(m_pulsanteIndice);
+    connect(m_pulsanteIndice, &QToolButton::toggled, m_indice, &QWidget::setVisible);
+    const auto vai = [this](QTreeWidgetItem *voce) {
+        QTextCursor cursore(m_vista->document());
+        cursore.setPosition(voce->data(0, Qt::UserRole).toInt());
+        m_vista->setTextCursor(cursore);
+        auto barra = m_vista->verticalScrollBar();
+        barra->setValue(barra->value() + m_vista->cursorRect(cursore).top() - 12);
+    };
+    connect(m_indice, &QTreeWidget::itemClicked, this, vai);
+    connect(m_indice, &QTreeWidget::itemActivated, this, vai);
+    aggiornaIndice();
+}
+
+void Finestra::aggiornaIndice() {
+    m_indice->clear();
+    // Ogni titolo dipende dal titolo precedente di livello superiore più vicino.
+    std::array<QTreeWidgetItem *, 7> livelli{};
+    livelli[0] = m_indice->invisibleRootItem();
+    int ultimo = 0;
+    for (auto blocco = m_vista->document()->begin(); blocco.isValid(); blocco = blocco.next()) {
+        const int livello = blocco.blockFormat().headingLevel();
+        if (livello < 1 || livello > 6) {
+            continue;
+        }
+        const auto titolo = blocco.text().simplified();
+        if (titolo.isEmpty()) {
+            continue;
+        }
+        while (ultimo >= livello || !livelli[ultimo]) {
+            livelli[ultimo] = nullptr;
+            --ultimo;
+        }
+        auto voce = new QTreeWidgetItem(livelli[ultimo], {titolo});
+        voce->setData(0, Qt::UserRole, blocco.position());
+        voce->setToolTip(0, Qt::convertFromPlainText(titolo));
+        livelli[livello] = voce;
+        ultimo = livello;
+    }
+    const bool presente = m_indice->topLevelItemCount() > 0;
+    m_indice->expandAll();
+    m_pulsanteIndice->setVisible(presente);
+    m_indice->setVisible(presente && m_pulsanteIndice->isChecked());
+}
+
 void Finestra::aggiorna(Stato stato, const QString &percorso, const QString &motivo) {
     m_stato = stato;
     const auto nome = QDir::toNativeSeparators(percorso);
-    m_percorso->setText(stato == Stato::Pronto ? "Pronto" : "File: " + nome);
+    m_percorso->setText(stato == Stato::Pronto ? traduci("Pronto", "Ready") : "File: " + nome);
     m_percorso->setToolTip(nome.toHtmlEscaped());
     m_icona->setVisible(stato != Stato::Pronto);
     if (stato != Stato::Pronto) {
@@ -175,6 +260,7 @@ void Finestra::aggiorna(Stato stato, const QString &percorso, const QString &mot
 
 void Finestra::chiudiDocumento() {
     m_vista->clear();
+    aggiornaIndice();
     setWindowTitle("MD Viewer");
     aggiorna(Stato::Pronto, {}, {});
 }
@@ -183,12 +269,13 @@ void Finestra::apri(const QString &percorso) {
     const QFileInfo info(percorso);
     QFile file(info.absoluteFilePath());
     auto errore = [&](const QString &motivo) {
-        m_vista->clear();
-        setWindowTitle("MD Viewer");
+        chiudiDocumento();
         aggiorna(Stato::Errore, file.fileName(), motivo);
     };
     if (!info.isFile() || !file.open(QIODevice::ReadOnly)) {
-        errore(info.isFile() ? file.errorString() : "File inesistente o percorso non valido.");
+        errore(info.isFile() ? file.errorString()
+                             : traduci("File inesistente o percorso non valido.",
+                                       "File not found or invalid path."));
         return;
     }
     const auto dati = file.readAll();
@@ -210,7 +297,8 @@ void Finestra::apriDati(const QString &nome, const QByteArray &dati) {
     if (testo.contains(QChar::Null)) {
         chiudiDocumento();
         aggiorna(Stato::Errore, nome,
-                 "Il file contiene dati binari o usa una codifica non supportata.");
+                 traduci("Il file contiene dati binari o usa una codifica non supportata.",
+                         "The file contains binary data or uses an unsupported encoding."));
         return;
     }
     auto documento = new Documento(m_vista);
@@ -250,15 +338,19 @@ void Finestra::apriDati(const QString &nome, const QByteArray &dati) {
     }
     auto problemi = documento->avvisi();
     if (decodifica.hasError()) {
-        problemi.prepend("Alcuni caratteri non sono validi in UTF-8.");
+        problemi.prepend(traduci("Alcuni caratteri non sono validi in UTF-8.",
+                                 "Some characters are not valid UTF-8."));
     }
     QPointer<QTextDocument> precedente = m_vista->document();
     m_vista->setDocument(documento);
     delete precedente.data();
+    aggiornaIndice();
     m_vista->moveCursor(QTextCursor::Start);
     setWindowTitle(info.fileName() + " — MD Viewer");
     if (problemi.isEmpty()) {
-        aggiorna(Stato::Successo, nome, "Documento visualizzato correttamente.");
+        aggiorna(
+            Stato::Successo, nome,
+            traduci("Documento visualizzato correttamente.", "Document displayed successfully."));
     } else {
         aggiorna(Stato::Avviso, nome, problemi.join('\n'));
     }

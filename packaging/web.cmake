@@ -12,12 +12,12 @@ string(REPLACE "<title>md-viewer</title>"
     "<title>MD Viewer</title><link rel=\"icon\" href=\"md-viewer.png\">" shell "${shell}")
 string(REPLACE "qtlogo.svg\" width=\"320\" height=\"200" "md-viewer.png\" width=\"112\" height=\"112" shell "${shell}")
 string(REPLACE "Qt for WebAssembly: md-viewer" "MD Viewer" shell "${shell}")
-string(REPLACE "Loading..." "Caricamento in corso…" shell "${shell}")
+string(REPLACE "Loading..." "Caricamento / Loading…" shell "${shell}")
 string(REPLACE "JavaScript is disabled. Please enable JavaScript to use this application."
-    "Abilita JavaScript per caricare Qt WebAssembly." shell "${shell}")
+    "Abilita JavaScript per caricare Qt WebAssembly. Enable JavaScript to load Qt WebAssembly." shell "${shell}")
 string(REPLACE "</center>" [=[
-        <p>Il documento viene letto sul dispositivo.</p>
-        <a href="sorgenti.zip">Sorgenti</a> · <a href="licenze.html">Licenze</a>
+        <p>Il documento viene letto sul dispositivo.<br><span lang="en">Your document stays on your device.</span></p>
+        <a href="sorgenti.zip">Sorgenti / Source</a> · <a href="licenze.html">Licenze / Licenses</a>
       </center>]=] shell "${shell}")
 file(WRITE "${site}/index.html" "${shell}")
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/licenze.html" DESTINATION "${site}")
