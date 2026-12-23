@@ -24,13 +24,22 @@ class Applicazione final : public QApplication {
 };
 
 int main(int argc, char **argv) {
+#ifdef Q_OS_WASM
+    static Applicazione app(argc, argv);
+#else
     Applicazione app(argc, argv);
+#endif
     QApplication::setDesktopFileName("md-viewer");
     QApplication::setWindowIcon(QIcon::fromTheme("md-viewer", QIcon(":/md-viewer.png")));
+#ifdef Q_OS_WASM
+    app.finestra().showMaximized();
+    return 0;
+#else
     const auto argomenti = app.arguments();
     if (argomenti.size() > 1) {
         app.finestra().apri(argomenti.at(1));
     }
     app.finestra().show();
     return app.exec();
+#endif
 }

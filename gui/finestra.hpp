@@ -12,6 +12,10 @@ class Finestra final : public QMainWindow {
     Finestra();
     /// Sostituisce il contenuto. In caso di errore svuota la vista e indica il motivo.
     void apri(const QString &percorso);
+    /// Visualizza il contenuto UTF-8 già letto, identificato dal nome indicato.
+    void apriDati(const QString &nome, const QByteArray &dati);
+    /// Rimuove il documento e ripristina lo stato Pronto.
+    void chiudiDocumento();
     /// Restituisce lo stato dell'ultimo tentativo di apertura.
     [[nodiscard]] Stato stato() const {
         return m_stato;

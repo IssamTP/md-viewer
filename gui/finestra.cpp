@@ -102,19 +102,36 @@ QString trascinato(const QMimeData *dati) {
 } // namespace
 
 Finestra::Finestra() : m_vista(new QTextBrowser), m_percorso(new Percorso), m_icona(new QLabel) {
+#ifdef Q_OS_WASM
+    setWindowFlag(Qt::FramelessWindowHint);
+#else
     resize(860, 650);
+#endif
     setWindowTitle("MD Viewer");
     setAcceptDrops(true);
     auto file = menuBar()->addMenu("&File");
     file->addAction("&Apri", QKeySequence::Open, this, [this] {
+#ifdef Q_OS_WASM
+        QFileDialog::getOpenFileContent(filtro,
+                                        [this](const QString &nome, const QByteArray &dati) {
+                                            if (!nome.isEmpty()) {
+                                                apriDati(QFileInfo(nome).fileName(), dati);
+                                            }
+                                        });
+#else
         const auto nome =
             QFileDialog::getOpenFileName(this, "Apri Markdown", {}, filtro + ";;Tutti i file (*)");
         if (!nome.isEmpty()) {
             apri(nome);
         }
+#endif
     });
     file->addSeparator();
+#ifdef Q_OS_WASM
+    file->addAction("&Chiudi documento", this, &Finestra::chiudiDocumento);
+#else
     file->addAction("&Esci", QKeySequence::Quit, this, &QWidget::close);
+#endif
     menuBar()->addMenu("?")->addAction("Informazione su...", this, [] {
         QDesktopServices::openUrl(QUrl(MD_VIEWER_URL));
     });
@@ -128,9 +145,11 @@ Finestra::Finestra() : m_vista(new QTextBrowser), m_percorso(new Percorso), m_ic
             m_vista->scrollToAnchor(link.fragment());
         } else if (url.scheme() == "https" || url.scheme() == "http") {
             QDesktopServices::openUrl(url);
+#ifndef Q_OS_WASM
         } else if (url.isLocalFile() &&
                    QDir::match({"*.md", "*.markdown", "*.mdown", "*.mkd"}, url.fileName())) {
             apri(url.toLocalFile());
+#endif
         }
     });
     statusBar()->setSizeGripEnabled(false);
@@ -154,6 +173,12 @@ void Finestra::aggiorna(Stato stato, const QString &percorso, const QString &mot
     }
 }
 
+void Finestra::chiudiDocumento() {
+    m_vista->clear();
+    setWindowTitle("MD Viewer");
+    aggiorna(Stato::Pronto, {}, {});
+}
+
 void Finestra::apri(const QString &percorso) {
     const QFileInfo info(percorso);
     QFile file(info.absoluteFilePath());
@@ -171,15 +196,28 @@ void Finestra::apri(const QString &percorso) {
         errore(file.errorString());
         return;
     }
+#ifdef Q_OS_WASM
+    apriDati(info.fileName(), dati);
+#else
+    apriDati(file.fileName(), dati);
+#endif
+}
+
+void Finestra::apriDati(const QString &nome, const QByteArray &dati) {
+    const QFileInfo info(nome);
     QStringDecoder decodifica(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
     const QString testo = decodifica(dati);
     if (testo.contains(QChar::Null)) {
-        errore("Il file contiene dati binari o usa una codifica non supportata.");
+        chiudiDocumento();
+        aggiorna(Stato::Errore, nome,
+                 "Il file contiene dati binari o usa una codifica non supportata.");
         return;
     }
     auto documento = new Documento(m_vista);
     documento->setUndoRedoEnabled(false);
+#ifndef Q_OS_WASM
     documento->setBaseUrl(QUrl::fromLocalFile(info.absolutePath() + "/"));
+#endif
     documento->setDocumentMargin(20);
     documento->setMarkdown(testo,
                            QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub) |
@@ -220,14 +258,20 @@ void Finestra::apri(const QString &percorso) {
     m_vista->moveCursor(QTextCursor::Start);
     setWindowTitle(info.fileName() + " — MD Viewer");
     if (problemi.isEmpty()) {
-        aggiorna(Stato::Successo, file.fileName(), "Documento visualizzato correttamente.");
+        aggiorna(Stato::Successo, nome, "Documento visualizzato correttamente.");
     } else {
-        aggiorna(Stato::Avviso, file.fileName(), problemi.join('\n'));
+        aggiorna(Stato::Avviso, nome, problemi.join('\n'));
     }
 }
 
 void Finestra::dragEnterEvent(QDragEnterEvent *evento) {
+#ifdef Q_OS_WASM
+    // Qt annuncia i file locali come URL blob prima del rilascio.
+    const auto urls = evento->mimeData()->urls();
+    if (urls.size() == 1 && urls.constFirst().scheme() == "blob") {
+#else
     if (!trascinato(evento->mimeData()).isEmpty()) {
+#endif
         evento->acceptProposedAction();
     }
 }
@@ -235,7 +279,15 @@ void Finestra::dragEnterEvent(QDragEnterEvent *evento) {
 void Finestra::dropEvent(QDropEvent *evento) {
     const auto nome = trascinato(evento->mimeData());
     if (!nome.isEmpty()) {
+#ifdef Q_OS_WASM
+        if (QFileInfo(nome).absolutePath() != "/qt/tmp") {
+            return;
+        }
+#endif
         apri(nome);
+#ifdef Q_OS_WASM
+        QFile::remove(nome);
+#endif
         evento->acceptProposedAction();
     }
 }

@@ -8,6 +8,16 @@ Lettore Markdown di sola lettura in C++23 e Qt Widgets. Apre un documento per fi
 
 ![Anteprima di MD Viewer su Linux](docs/anteprima.png)
 
+## Versione web
+
+[Apri MD Viewer nel browser](https://issamtp.github.io/md-viewer/). La stessa interfaccia Qt Widgets e lo stesso codice C++ sono compilati in WebAssembly. JavaScript serve al caricamento e all’integrazione con il browser tramite Qt ed Emscripten.
+
+Usa **File → Apri** oppure trascina un singolo documento nella finestra. La lettura avviene sul dispositivo. Il browser fornisce il nome del file e non concede accesso automatico alle immagini o ai documenti vicini. **File → Chiudi documento** ripristina la vista iniziale.
+
+Le istruzioni riproducibili per Linux sono in [pages.yml](.github/workflows/pages.yml). Esegui i comandi dei passi di installazione e compilazione dalla radice del progetto, ciascun passo in una nuova shell Bash con CMake, Ninja, Git, curl e Python 3.12 disponibili. Per la prova locale esegui `python3 -m http.server 8000 --bind 127.0.0.1 --directory build-web/site` e apri `http://127.0.0.1:8000/`.
+
+Il codice originale rimane MIT. La [distribuzione web con Qt statico e launcher Qt](packaging/licenze.html) include la GPLv3 e i sorgenti corrispondenti.
+
 ## Installazione
 
 Scegli il pacchetto della tua piattaforma dalla pagina della versione di prova.

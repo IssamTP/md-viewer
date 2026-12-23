@@ -1,0 +1,69 @@
+name: MD Viewer Web
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: md-viewer-pages
+  cancel-in-progress: false
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Installa Qt ed Emscripten
+        run: |
+          python -m pip install aqtinstall==3.3.0
+          mkdir -p build
+          cd build
+          aqt install-qt linux desktop 6.8.3 linux_gcc_64 --archives qtbase icu
+          aqt install-qt all_os wasm 6.8.3 wasm_singlethread --archives qtbase
+          git init -q emsdk
+          cd emsdk
+          git fetch --depth 1 https://github.com/emscripten-core/emsdk.git 8a318c8b9a41a21936328f0fdff3498d46b7b518
+          git checkout --detach FETCH_HEAD
+          ./emsdk install 3.1.56
+          ./emsdk activate 3.1.56
+      - name: Compila MD Viewer e prepara il sito
+        run: |
+          source build/emsdk/emsdk_env.sh
+          export LD_LIBRARY_PATH="$PWD/build/6.8.3/gcc_64/lib:${LD_LIBRARY_PATH:-}"
+          sh build/6.8.3/wasm_singlethread/bin/qt-cmake -S . -B build-web -G Ninja \
+            -DCMAKE_BUILD_TYPE=MinSizeRel -DBUILD_TESTING=OFF -DQT_HOST_PATH="$PWD/build/6.8.3/gcc_64"
+          cmake --build build-web --parallel 3
+          (cd build-web && cmake -P ../packaging/web.cmake)
+          git archive --format=zip -o build-web/site/sorgenti.zip HEAD
+          cd build-web/site
+          file=qtbase-everywhere-src-6.8.3.tar.xz
+          curl -fsSL --retry 3 "https://download.qt.io/archive/qt/6.8/6.8.3/submodules/$file" -o "$file"
+          echo "56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80  $file" | sha256sum -c
+          test -s md-viewer.wasm
+          grep -q 'md-viewer.js' index.html
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: build-web/site
+
+  publish:
+    needs: web
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        id: deploy

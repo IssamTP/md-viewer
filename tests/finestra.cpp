@@ -25,6 +25,12 @@ int main(int argc, char **argv) {
     auto vista = finestra.findChild<QTextBrowser *>();
     verifica(vista && vista->isReadOnly() && finestra.stato() == Stato::Pronto, "Avvio");
     verifica(finestra.menuBar()->actions().size() == 2, "Menu");
+    finestra.apriDati("Prova.md", "# Titolo\n\nTesto locale");
+    verifica(finestra.stato() == Stato::Successo && vista->toPlainText().contains("Testo locale"),
+             "Apertura da memoria");
+    finestra.chiudiDocumento();
+    verifica(finestra.stato() == Stato::Pronto && vista->toPlainText().isEmpty(),
+             "Chiusura documento");
     const auto percorso = dir.filePath("Caffè e tè.md");
     auto prova = [&](const QByteArray &testo, Stato atteso, const char *nome) {
         QFile file(percorso);
