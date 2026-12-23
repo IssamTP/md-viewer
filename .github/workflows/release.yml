@@ -14,12 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {os: ubuntu-24.04, package: deb}
-          - {os: ubuntu-24.04, package: appimage}
-          - {os: windows-2022, package: windows}
-          - {os: macos-15-intel, package: macos}
-    runs-on: ${{ matrix.os }}
+        package: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["deb","appimage","windows","macos"]' || '["deb","appimage","windows"]') }}
+    runs-on: ${{ matrix.package == 'windows' && 'windows-2022' || matrix.package == 'macos' && 'macos-15-intel' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     defaults:
       run:
@@ -114,7 +110,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -130,7 +126,7 @@ jobs:
       - name: Verifica pacchetti e aggiungi sorgenti Qt
         working-directory: dist
         run: |
-          for ext in deb AppImage exe zip dmg; do test -s *."$ext"; done
+          for ext in deb AppImage exe zip; do test -s *."$ext"; done
           for module in qtbase qtsvg; do
             file="$module-everywhere-src-6.8.3.tar.xz"
             curl -fsSL --retry 3 "https://download.qt.io/archive/qt/6.8/6.8.3/submodules/$file" -o "$file"

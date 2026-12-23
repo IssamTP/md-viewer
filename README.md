@@ -17,9 +17,10 @@ Scegli il pacchetto della tua piattaforma dalla pagina della versione di prova.
 | Debian 13, Ubuntu 24.04 e derivate compatibili, amd64 | DEB | Apri il file con il gestore dei pacchetti |
 | Linux x86-64, con X11 o XWayland | AppImage | Rendi il file eseguibile dalle proprietà e aprilo |
 | Windows x64 | EXE oppure ZIP | Avvia il programma di installazione oppure estrai lo ZIP e apri `bin/md-viewer.exe` |
-| macOS 13 o successivo, Intel e Apple Silicon | DMG | Apri il disco e trascina MD Viewer in Applicazioni |
 
-L’AppImage è compilata su Ubuntu 24.04 e richiede librerie di sistema compatibili. Se FUSE non è disponibile puoi avviarla con `--appimage-extract-and-run`. Windows e macOS possono segnalare l’assenza di una firma certificata.
+L’AppImage è compilata su Ubuntu 24.04 e richiede librerie di sistema compatibili. Se FUSE non è disponibile puoi avviarla con `--appimage-extract-and-run`. Windows può segnalare l’assenza di una firma certificata.
+
+La build sperimentale per macOS è disponibile tramite esecuzione manuale di GitHub Actions. Il DMG non fa parte della pre-release.
 
 Per controllare un download su Linux, salva anche `SHA256SUMS` nella stessa directory ed esegui `sha256sum --ignore-missing -c SHA256SUMS`.
 
@@ -52,7 +53,7 @@ Su Linux avvia la copia locale con `./build/md-viewer README.md`. Il file deskto
 
 ## Creare un rilascio
 
-Aggiorna la versione in CMake e la cronologia delle modifiche. Verifica le build su `main` prima di inviare un tag annotato `vX.Y.Z` corrispondente alla versione. GitHub Actions ricompila, esegue CTest e pubblica gli allegati solo se tutte le piattaforme superano i controlli. I tag `v0.*` e quelli con un suffisso preceduto da un trattino generano una pre-release.
+Aggiorna la versione in CMake e la cronologia delle modifiche. Verifica le build su `main` prima di inviare un tag annotato `vX.Y.Z` corrispondente alla versione. GitHub Actions ricompila, esegue CTest e pubblica gli allegati solo se Linux e Windows superano i controlli. I tag `v0.*` e quelli con un suffisso preceduto da un trattino generano una pre-release.
 
 ## Licenza
 
